@@ -1,0 +1,15 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# JetBrains IDE
+.idea/
+*.iml
+
+# Build output
+rabbit-cleaner
+*.exe
+
+# OS
+.DS_Store
