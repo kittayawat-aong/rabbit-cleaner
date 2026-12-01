@@ -16,6 +16,8 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+const version = "0.1.0"
+
 type Queue struct {
 	Name       string `json:"name"`
 	Vhost      string `json:"vhost"`
@@ -24,6 +26,8 @@ type Queue struct {
 	Exclusive  bool   `json:"exclusive"`
 	Consumers  int    `json:"consumers"`
 	Messages   int    `json:"messages"`
+
+	MessagesReady int `json:"messages_ready"`
 }
 
 type Config struct {
@@ -61,6 +65,12 @@ func main() {
 	case "cleanup":
 		cmdCleanup(cfg, os.Args[2:])
 
+	case "purge":
+		cmdPurge(cfg, os.Args[2:])
+
+	case "version":
+		fmt.Println(version)
+
 	default:
 		usage()
 		os.Exit(1)
@@ -76,12 +86,16 @@ Commands:
   count
   cleanup
   cleanup --delete
+  purge
+  purge --delete
+  version
 
 Environment:
   RABBITMQ_URL
   RABBITMQ_API
   RABBITMQ_USER
-  RABBITMQ_PASS`)
+  RABBITMQ_PASS
+  RABBITMQ_PURGE_RULES  (purge only, e.g. queue1:0,queue2:1000)`)
 }
 
 // ---------------------------------------------------------
@@ -195,7 +209,7 @@ func getQueuePage(cfg Config, client *http.Client, page int) (*queuePage, error)
 	q.Set("page", fmt.Sprint(page))
 	q.Set("page_size", fmt.Sprint(queuePageSize))
 	// only the fields we use, keeps responses small
-	q.Set("columns", "name,vhost,durable,auto_delete,exclusive,consumers,messages")
+	q.Set("columns", "name,vhost,durable,auto_delete,exclusive,consumers,messages,messages_ready")
 
 	req, err := http.NewRequest(
 		http.MethodGet,

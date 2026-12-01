@@ -5,7 +5,7 @@
 ## ความต้องการ
 
 - Go 1.26 หรือใหม่กว่า
-- RabbitMQ Management API สำหรับคำสั่ง `list`, `count` และ `cleanup`
+- RabbitMQ Management API สำหรับคำสั่ง `list`, `count`, `cleanup` และ `purge`
 - RabbitMQ AMQP endpoint สำหรับคำสั่ง `create`
 
 ## การตั้งค่า
@@ -17,6 +17,7 @@ RABBITMQ_URL=amqp://USER:PASSWORD@rabbitmq.example.com:5672/
 RABBITMQ_API=https://rabbitmq.example.com
 RABBITMQ_USER=USER
 RABBITMQ_PASS=PASSWORD
+RABBITMQ_PURGE_RULES=queue1:0,queue2:1000
 ```
 
 โปรแกรมโหลด `.env` อัตโนมัติ และค่าจากไฟล์นี้จะเขียนทับ environment variables ชื่อเดียวกันที่มีอยู่ใน shell
@@ -27,6 +28,7 @@ RABBITMQ_PASS=PASSWORD
 - `RABBITMQ_API`: URL หลักของ Management API โดยไม่ต้องใส่ `/api` ต่อท้าย
 - `RABBITMQ_USER`: username สำหรับ Management API
 - `RABBITMQ_PASS`: password สำหรับ Management API
+- `RABBITMQ_PURGE_RULES`: เงื่อนไขล้าง message ใช้เฉพาะคำสั่ง `purge`
 
 อย่า commit หรือ push ไฟล์ `.env` เพราะมี credentials จริง
 
@@ -68,6 +70,27 @@ go run . cleanup --delete
 
 คำสั่งนี้ลบ queue จริง ควรรัน `cleanup` แบบ dry run และตรวจสอบรายการก่อนเสมอ
 
+### ล้าง messages ตามเงื่อนไข (ไม่ลบ queue)
+
+กำหนดเงื่อนไขใน `.env` รูปแบบ `ชื่อคิว:ค่า` คั่นหลายคิวด้วย `,` หรือ `;`
+
+```dotenv
+RABBITMQ_PURGE_RULES=queue1:0,queue2:1000
+```
+
+queue จะถูกล้างเมื่อจำนวน ready messages **มากกว่า** ค่าที่กำหนด ตามตัวอย่าง `queue1` ถูกล้างเมื่อมีตั้งแต่ 1 message ส่วน `queue2` เมื่อมีตั้งแต่ 1001 messages
+
+```sh
+go run . purge            # dry run
+go run . purge --delete   # ล้างจริง
+```
+
+- ล้าง ready messages ทั้งหมดในคิว ไม่ได้เหลือไว้ตามค่าที่กำหนด และกู้คืนไม่ได้
+- unacked messages (ส่งให้ consumer แล้วแต่ยังไม่ ack) ไม่ถูกนับและไม่ถูกล้าง
+- ชื่อคิวต้องตรงกันทุกตัวอักษร ถ้ามีชื่อเดียวกันหลาย vhost จะใช้เงื่อนไขกับทุก vhost
+- ชื่อคิวใน rules ต้องไม่มี `,` หรือ `;`
+- ถ้าล้างไม่สำเร็จแม้คิวเดียว โปรแกรมจบด้วย exit code 1
+
 ### สร้าง durable generated queues สำหรับทดสอบ
 
 ```sh
@@ -90,6 +113,9 @@ go run . create --count 10
 | `go run . list` | แสดง generated queues | ไม่ |
 | `go run . cleanup` | preview queues ที่พร้อมลบ | ไม่ |
 | `go run . cleanup --delete` | ลบ cleanup candidates | มี |
+| `go run . purge` | preview queues ที่จะถูกล้าง messages | ไม่ |
+| `go run . purge --delete` | ล้าง messages ตามเงื่อนไข | มี |
+| `go run . version` | แสดง version | ไม่ |
 | `go run . create --count N` | สร้าง queues สำหรับทดสอบ | มี |
 
 ## การแก้ปัญหาเบื้องต้น
